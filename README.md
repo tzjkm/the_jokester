@@ -1,16 +1,16 @@
-# the_jokester
+# The Jokester
 
-A new Flutter project.
+A Flutter joke app with categories, full-text search, favourites, user-submitted jokes, and optional daily joke notifications.
 
-## Getting Started
+## Getting started
 
-This project is a starting point for a Flutter application.
+```bash
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
+## Configuration
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Before enabling the rating prompt and the drawer's Share/Feedback links, set `AppConfig.storeUrl` and `AppConfig.feedbackUrl` in `lib/config/app_config.dart`. While they are empty, those actions show an informational message instead of opening an unrelated listing.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+For Android release builds, replace the placeholder `applicationId` and debug signing config in `android/app/build.gradle` with your own app ID and release keystore.
