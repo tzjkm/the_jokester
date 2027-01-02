@@ -1,60 +1,89 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class MainDrawer extends StatelessWidget {
-  const MainDrawer({Key? key}) : super(key: key);
+import '../config/app_config.dart';
 
-  void _launchURL(String url) async {
-    if (await canLaunch(url)) {
-      await launch(url);
-    } else {
-      // Handle the case when the URL cannot be launched.
+class MainDrawer extends StatelessWidget {
+  const MainDrawer({super.key});
+
+  Future<void> _launchConfiguredUrl(
+    BuildContext context,
+    String? url,
+    String notConfiguredMessage,
+  ) async {
+    final uri = url == null ? null : Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(notConfiguredMessage)),
+        );
+      }
+      return;
+    }
+
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        return;
+      }
+    } catch (_) {
+      // Fall through to the error message below.
+    }
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the link')),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final shareUrl = AppConfig.storeUrl.isEmpty
+        ? null
+        : 'https://wa.me/?text=${Uri.encodeQueryComponent('Check out this app: ${AppConfig.storeUrl}')}';
+
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
         children: <Widget>[
           DrawerHeader(
-            decoration: BoxDecoration(
-              color: Colors.blue,
+            decoration: const BoxDecoration(color: Colors.blue),
+            child: Text(AppConfig.appName),
+          ),
+          ListTile(
+            leading: const Icon(Icons.rate_review),
+            title: const Text('Submit Feedback'),
+            onTap: () => _launchConfiguredUrl(
+              context,
+              AppConfig.feedbackUrl,
+              'Feedback link is not configured yet',
             ),
-            child: Text('Menu'),
           ),
           ListTile(
-            leading: Icon(Icons.rate_review),
-            title: Text('Submit Feedback'),
+            leading: const Icon(Icons.share),
+            title: const Text('Share App'),
             onTap: () {
-              _launchURL(
-                  'https://play.google.com/store/apps/details?id=com.android.chrome');
-            },
-          ),
-          ListTile(
-            leading: Icon(Icons.share),
-            title: Text('Share App'),
-            onTap: () {
-              showDialog(
+              showDialog<void>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: Text('Share App'),
-                  content: Text('Are you sure you want to share this app?'),
+                  title: const Text('Share App'),
+                  content: const Text('Are you sure you want to share this app?'),
                   actions: <Widget>[
                     TextButton(
-                      child: Text('Cancel'),
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                      },
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Cancel'),
                     ),
                     TextButton(
-                      child: Text('Share'),
                       onPressed: () {
                         Navigator.of(ctx).pop();
-                        _launchURL(
-                            'https://wa.me/?text=Check%20out%20this%20app:%20https://play.google.com/store/apps/details?id=com.android.chrome');
+                        _launchConfiguredUrl(
+                          context,
+                          shareUrl,
+                          'App share link is not configured yet',
+                        );
                       },
+                      child: const Text('Share'),
                     ),
                   ],
                 ),
@@ -62,12 +91,13 @@ class MainDrawer extends StatelessWidget {
             },
           ),
           ListTile(
-            leading: Icon(Icons.new_releases),
-            title: Text('Request New Feature'),
-            onTap: () {
-              _launchURL(
-                  'https://play.google.com/store/apps/details?id=com.android.chrome');
-            },
+            leading: const Icon(Icons.new_releases),
+            title: const Text('Request New Feature'),
+            onTap: () => _launchConfiguredUrl(
+              context,
+              AppConfig.feedbackUrl,
+              'Feature request link is not configured yet',
+            ),
           ),
         ],
       ),

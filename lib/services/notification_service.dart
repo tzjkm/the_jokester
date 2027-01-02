@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -8,17 +7,32 @@ class NotificationService {
   static final NotificationService instance = NotificationService._();
 
   static const int _dailyJokeNotificationId = 0;
+  static const int _testNotificationId = 1;
+
+  static const NotificationDetails _notificationDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'daily_joke_channel_id',
+      'Daily Joke',
+      channelDescription: 'Delivers a daily joke notification.',
+      importance: Importance.defaultImportance,
+      priority: Priority.defaultPriority,
+    ),
+    iOS: IOSNotificationDetails(),
+  );
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
-  bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  bool get isSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   Future<void> initialize() async {
     if (_initialized || !isSupported) return;
 
-    const androidSettings = AndroidInitializationSettings('app_icon');
+    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = IOSInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -35,7 +49,9 @@ class NotificationService {
 
   Future<bool> requestPermissions() async {
     if (!isSupported) return false;
-    if (Platform.isIOS) {
+    await initialize();
+
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
       final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin>();
       final granted = await iosPlugin?.requestPermissions(
@@ -45,45 +61,46 @@ class NotificationService {
       );
       return granted ?? false;
     }
-    return true;
+
+    final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    final granted = await androidPlugin?.requestPermission();
+    return granted ?? false;
   }
 
-  Future<void> scheduleDailyJoke({
+  Future<bool> scheduleDailyJoke({
     required String jokeText,
     int hour = 12,
     int minute = 0,
   }) async {
-    if (!isSupported) return;
-    if (!_initialized) {
-      await initialize();
-    }
-    await requestPermissions();
+    if (!isSupported || !await requestPermissions()) return false;
 
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'daily_joke_channel_id',
-        'Daily Joke',
-        channelDescription: 'Delivers a daily joke notification.',
-        importance: Importance.defaultImportance,
-        priority: Priority.defaultPriority,
-      ),
-      iOS: IOSNotificationDetails(),
-    );
-
-    // Note: flutter_local_notifications 9.x exposes showDailyAtTime; upgrade
-    // to 17.x + timezone package to switch to zonedSchedule.
     // ignore: deprecated_member_use
     await _plugin.showDailyAtTime(
       _dailyJokeNotificationId,
       'Daily Joke',
       jokeText,
       Time(hour, minute, 0),
-      details,
+      _notificationDetails,
     );
+    return true;
+  }
+
+  Future<bool> showTestNotification({required String jokeText}) async {
+    if (!isSupported || !await requestPermissions()) return false;
+
+    await _plugin.show(
+      _testNotificationId,
+      'Test Joke',
+      jokeText,
+      _notificationDetails,
+    );
+    return true;
   }
 
   Future<void> cancelDailyJoke() async {
     if (!isSupported) return;
+    await initialize();
     await _plugin.cancel(_dailyJokeNotificationId);
   }
 }
