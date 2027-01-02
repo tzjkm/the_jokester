@@ -1,57 +1,93 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:the_jokester/helpers/db_helper.dart';
-import 'package:the_jokester/widgets/new_joke.dart';
+
+import '../helpers/db_helper.dart';
 
 class UserSubmissionScreen extends StatefulWidget {
-  const UserSubmissionScreen({required Key key}) : super(key: key);
   static const routeName = '/user-submission';
+
+  const UserSubmissionScreen({super.key});
 
   @override
   State<UserSubmissionScreen> createState() => _UserSubmissionScreenState();
 }
 
 class _UserSubmissionScreenState extends State<UserSubmissionScreen> {
-  var userJokes = [];
+  List<Map<String, Object?>> userJokes = [];
   final _formKey = GlobalKey<FormState>();
   final _jokeController = TextEditingController();
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     _loadJokes();
+  }
+
+  @override
+  void dispose() {
+    _jokeController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadJokes() async {
-    userJokes = await DBHelper.retrieveStoredJokes('userJokes');
-    setState(() {});
+    if (!DBHelper.isSupported) return;
+    try {
+      final jokes = await DBHelper.retrieveStoredJokes('userJokes');
+      if (!mounted) return;
+      setState(() => userJokes = jokes);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => userJokes = []);
+    }
   }
 
-  Future<void> deleteJoke(int id, int index) async {
-    var jokeToDelete = userJokes[index];
-    await DBHelper.remove('userJokes', {'id': id});
-    _loadJokes();
+  Future<void> deleteJoke(int id, Map<String, Object?> joke) async {
+    if (!mounted) return;
+    setState(() => userJokes.removeWhere((item) => item['id'] == id));
+    try {
+      await DBHelper.remove('userJokes', {'id': id});
+    } catch (_) {
+      // Keep the in-memory state on unsupported platforms.
+    }
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Joke deleted'),
+        content: const Text('Joke deleted'),
         action: SnackBarAction(
           label: 'UNDO',
           onPressed: () async {
-            await DBHelper.insert('userJokes', jokeToDelete);
-            _loadJokes();
+            if (DBHelper.isSupported) {
+              try {
+                await DBHelper.insert('userJokes', joke);
+                await _loadJokes();
+                return;
+              } catch (_) {
+                // Fall through to the in-memory restore below.
+              }
+            }
+            if (mounted) {
+              setState(() => userJokes.add(joke));
+            }
           },
         ),
       ),
     );
   }
 
-  void addJoke() async {
-    if (_formKey.currentState != null && _formKey.currentState!.validate()) {
-      final jokeContent = _jokeController.text;
-      await DBHelper.insert('userJokes', {'content': jokeContent});
-      _jokeController.clear();
-      _loadJokes();
+  Future<void> addJoke() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final jokeContent = _jokeController.text.trim();
+    _jokeController.clear();
+    if (DBHelper.isSupported) {
+      try {
+        await DBHelper.insert('userJokes', {'content': jokeContent});
+        await _loadJokes();
+        return;
+      } catch (_) {
+        // Fall through to the in-memory update below.
+      }
     }
+    setState(() => userJokes.add({'id': DateTime.now().microsecondsSinceEpoch, 'content': jokeContent}));
   }
 
   @override
@@ -60,23 +96,22 @@ class _UserSubmissionScreenState extends State<UserSubmissionScreen> {
       children: [
         Expanded(
           child: ListView.builder(
-            itemBuilder: (context, index) => Dismissible(
-              key: Key(userJokes[index]['id'].toString()),
-              child: ListTile(
-                title: Text(userJokes[index]['content']),
-                trailing: IconButton(
-                  icon: Icon(Icons.delete),
-                  onPressed: () {
-                    deleteJoke(
-                        int.parse(userJokes[index]['id'].toString()), index);
-                  },
-                ),
-              ),
-              onDismissed: (direction) {
-                deleteJoke(int.parse(userJokes[index]['id'].toString()), index);
-              },
-            ),
             itemCount: userJokes.length,
+            itemBuilder: (context, index) {
+              final joke = userJokes[index];
+              final id = int.parse(joke['id'].toString());
+              return Dismissible(
+                key: ValueKey<dynamic>(joke['id']),
+                child: ListTile(
+                  title: Text(joke['content'] as String),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete),
+                    onPressed: () => deleteJoke(id, Map<String, Object?>.from(joke)),
+                  ),
+                ),
+                onDismissed: (_) => deleteJoke(id, Map<String, Object?>.from(joke)),
+              );
+            },
           ),
         ),
         Form(
@@ -87,18 +122,16 @@ class _UserSubmissionScreenState extends State<UserSubmissionScreen> {
                 child: TextFormField(
                   controller: _jokeController,
                   validator: (value) {
-                    if (value?.isEmpty ?? true) {
+                    if (value?.trim().isEmpty ?? true) {
                       return 'Please enter a joke';
                     }
                     return null;
                   },
-                  decoration: InputDecoration(
-                    labelText: 'New Joke',
-                  ),
+                  decoration: const InputDecoration(labelText: 'New Joke'),
                 ),
               ),
               IconButton(
-                icon: Icon(Icons.add),
+                icon: const Icon(Icons.add),
                 onPressed: addJoke,
               ),
             ],

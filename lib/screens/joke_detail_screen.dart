@@ -1,83 +1,67 @@
-import 'package:flutter/material.dart';
-import 'package:the_jokester/helpers/db_helper.dart';
 import 'dart:math';
-import 'package:flutter/services.dart';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../providers/favorites.dart';
 
 class JokeDetailScreen extends StatefulWidget {
   final int jokeId;
   final String jokeContent;
-  const JokeDetailScreen(this.jokeId, this.jokeContent);
+
+  const JokeDetailScreen(this.jokeId, this.jokeContent, {super.key});
 
   @override
   State<JokeDetailScreen> createState() => _JokeDetailScreenState();
 }
 
 class _JokeDetailScreenState extends State<JokeDetailScreen> {
-  var _isFavorite = false;
-  var _favoritedJokes = [];
-  var isInit = true;
+  static const List<String> _imageNames = ['ocean.jpg', 'tree.jpg'];
 
-  final List<String> _imageNames = [
-    'ocean.jpg',
-    'ocean.jpg',
-    'ocean.jpg',
-    'ocean.jpg',
-    'ocean.jpg',
-  ];
-
-  late String _selectedImage;
+  late final String _selectedImage;
 
   @override
   void initState() {
     super.initState();
-    _selectedImage = _imageNames[Random().nextInt(_imageNames.length)];
+    _selectedImage =
+        _imageNames[Random().nextInt(_imageNames.length)];
   }
 
-  @override
-  void didChangeDependencies() async {
-    if (isInit) {
-      _favoritedJokes = await DBHelper.retrieveStoredJokes('favoritedJokes');
-    }
+  Future<void> _toggleFavoriteStatus(Favorites favorites) async {
+    await favorites.toggle(widget.jokeId, widget.jokeContent);
+  }
 
-    for (var joke in _favoritedJokes) {
-      if (joke['id'] == widget.jokeId &&
-          joke['content'] == widget.jokeContent) {
-        setState(() {
-          _isFavorite = true;
-        });
-        break;
+  Future<void> _shareJoke() async {
+    final encodedText = Uri.encodeQueryComponent(widget.jokeContent);
+    final whatsappUri = Uri.parse('whatsapp://send?text=$encodedText');
+    final webUri = Uri.parse('https://wa.me/?text=$encodedText');
+
+    try {
+      if (await canLaunchUrl(whatsappUri)) {
+        await launchUrl(whatsappUri, mode: LaunchMode.externalApplication);
+        return;
       }
+      if (await canLaunchUrl(webUri)) {
+        await launchUrl(webUri, mode: LaunchMode.externalApplication);
+        return;
+      }
+    } catch (_) {
+      // Fall through to the user-facing error below.
     }
 
-    isInit = false;
-    super.didChangeDependencies();
-  }
-
-  void _toggleFavoriteStatus() async {
-    if (_isFavorite) {
-      await DBHelper.remove('favoritedJokes',
-          {'id': widget.jokeId, 'content': widget.jokeContent});
-      _isFavorite = false;
-      setState(() {});
-    } else {
-      await DBHelper.insert('favoritedJokes',
-          {'id': widget.jokeId, 'content': widget.jokeContent});
-      _isFavorite = true;
-      setState(() {});
-    }
-  }
-
-  void _shareJoke() async {
-    var whatsappUrl = "whatsapp://send?text=${Uri.parse(widget.jokeContent)}";
-    await canLaunch(whatsappUrl)
-        ? launch(whatsappUrl)
-        : print(
-            "open whatsapp app link or do a snackbar with notification that no whatsapp installed");
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not share this joke')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isFavorite = context
+        .watch<Favorites>()
+        .isFavorite(widget.jokeId, widget.jokeContent);
+
     return Scaffold(
       body: Stack(
         children: <Widget>[
@@ -90,14 +74,11 @@ class _JokeDetailScreenState extends State<JokeDetailScreen> {
           ),
           Center(
             child: Container(
-              padding: EdgeInsets.all(10),
+              padding: const EdgeInsets.all(10),
               color: Colors.black54,
               child: Text(
                 widget.jokeContent,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                ),
+                style: const TextStyle(color: Colors.white, fontSize: 24),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -106,10 +87,8 @@ class _JokeDetailScreenState extends State<JokeDetailScreen> {
             left: 10,
             top: 30,
             child: IconButton(
-              icon: Icon(Icons.arrow_back, color: Colors.white),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ),
           Positioned(
@@ -118,13 +97,14 @@ class _JokeDetailScreenState extends State<JokeDetailScreen> {
             child: Row(
               children: [
                 IconButton(
-                  icon: _isFavorite
-                      ? Icon(Icons.favorite, color: Colors.red)
-                      : Icon(Icons.favorite_outline, color: Colors.white),
-                  onPressed: _toggleFavoriteStatus,
+                  icon: isFavorite
+                      ? const Icon(Icons.favorite, color: Colors.red)
+                      : const Icon(Icons.favorite_outline, color: Colors.white),
+                  onPressed: () =>
+                      _toggleFavoriteStatus(context.read<Favorites>()),
                 ),
                 IconButton(
-                  icon: Icon(Icons.share, color: Colors.white),
+                  icon: const Icon(Icons.share, color: Colors.white),
                   onPressed: _shareJoke,
                 ),
               ],
