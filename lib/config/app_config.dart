@@ -3,9 +3,11 @@ class AppConfig {
 
   static const String appName = 'The Jokester';
 
-  // TODO: Set your published Play Store / App Store listing URL before release.
+  // Set your published Play Store / App Store listing URL before enabling
+  // rating prompts and app sharing.
   static const String storeUrl = '';
 
-  // TODO: Set your feedback / feature request URL or mailto: link before release.
+  // Set your feedback / feature request URL or mailto: link before enabling
+  // the feedback tiles in the drawer.
   static const String feedbackUrl = '';
 }
