@@ -1,71 +1,33 @@
-// Import the Flutter Material package for UI design
 import 'package:flutter/material.dart';
-// Import the DBHelper class for database operations
-import '../helpers/db_helper.dart';
-// Import the JokeDetailScreen class for displaying the details of a joke
-import './joke_detail_screen.dart';
+import 'package:provider/provider.dart';
 
-// Define a stateful widget for the Favorites screen
-class FavoritesScreen extends StatefulWidget {
-  // Constructor for the FavoritesScreen widget
-  const FavoritesScreen({Key? key}) : super(key: key);
+import '../providers/favorites.dart';
+import 'joke_detail_screen.dart';
 
-  // Create the state for the FavoritesScreen widget
-  @override
-  _FavoritesScreenState createState() => _FavoritesScreenState();
-}
-
-// Define the state class for the FavoritesScreen widget
-class _FavoritesScreenState extends State<FavoritesScreen> {
-  // Define a list to hold the favorited jokes
-  // Each joke is a map with String keys and values that can be any object
-  late List<Map<String, Object?>> favoritedJokes = [];
-
-  // This method runs when the widget is initialized
-  @override
-  void initState() {
-    super.initState();
-    // Load the favorited jokes from the database
-    _loadFavoritedJokes();
-  }
-
-  // Define a method to load the favorited jokes from the database
-  Future<void> _loadFavoritedJokes() async {
-    // Call the DBHelper method to retrieve the jokes from the 'favoritedJokes' table
-    favoritedJokes = await DBHelper.retrieveStoredJokes('favoritedJokes');
-    // Call setState to trigger a rebuild of the widget with the updated jokes
-    setState(() {}); // Trigger rebuild
-  }
+class FavoritesScreen extends StatelessWidget {
+  const FavoritesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final favorites = context.watch<Favorites>();
+    final favoritedJokes = favorites.items;
+
     return ListView.builder(
       itemCount: favoritedJokes.length,
       itemBuilder: (context, index) => InkWell(
         onTap: () {
-          Navigator.push(
+          Navigator.push<void>(
             context,
-            MaterialPageRoute(
-              builder: (context) => JokeDetailPageView(
-                jokes: favoritedJokes,
-                initialPage: index,
-              ),
+            MaterialPageRoute<void>(
+              builder: (context) => JokeDetailPageView(initialPage: index),
             ),
           );
         },
         child: ListTile(
           title: Text(favoritedJokes[index]['content'] as String),
           trailing: IconButton(
-            icon: Icon(Icons.delete),
-            onPressed: () async {
-              await DBHelper.remove('favoritedJokes', favoritedJokes[index]);
-              setState(() {
-                List<Map<String, Object?>> updatedJokes =
-                    List.from(favoritedJokes);
-                updatedJokes.removeAt(index);
-                favoritedJokes = updatedJokes;
-              });
-            },
+            icon: const Icon(Icons.delete),
+            onPressed: () => context.read<Favorites>().remove(favoritedJokes[index]),
           ),
         ),
       ),
@@ -73,20 +35,56 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   }
 }
 
-class JokeDetailPageView extends StatelessWidget {
-  final List<Map<String, Object?>> jokes;
+class JokeDetailPageView extends StatefulWidget {
   final int initialPage;
 
-  JokeDetailPageView({required this.jokes, required this.initialPage});
+  const JokeDetailPageView({super.key, required this.initialPage});
+
+  @override
+  State<JokeDetailPageView> createState() => _JokeDetailPageViewState();
+}
+
+class _JokeDetailPageViewState extends State<JokeDetailPageView> {
+  late final PageController _pageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(initialPage: widget.initialPage);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final jokes = context.watch<Favorites>().items;
+    if (jokes.isEmpty) {
+      return const Scaffold(
+        body: Center(child: Text('No favorite jokes')),
+      );
+    }
+
+    final currentPage = _pageController.page;
+    if (currentPage != null && currentPage >= jokes.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _pageController.jumpTo((jokes.length - 1).toDouble());
+        }
+      });
+    }
+
     return PageView.builder(
-      controller: PageController(initialPage: initialPage),
+      controller: _pageController,
       itemCount: jokes.length,
       itemBuilder: (context, index) {
         return JokeDetailScreen(
-            jokes[index]['id'] as int, jokes[index]['content'] as String);
+          jokes[index]['id'] as int,
+          jokes[index]['content'] as String,
+        );
       },
     );
   }
